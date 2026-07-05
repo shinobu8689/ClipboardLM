@@ -11,6 +11,10 @@ namespace ClipboardLM.Models;
 // update after the fact.
 public class ClipEntry : INotifyPropertyChanged
 {
+    // Row id in the SQLite store (see Data/ClipboardDbContext) once this
+    // entry has been persisted; 0 until then.
+    public int Id { get; set; }
+
     // Starts as a truncated raw-text placeholder (see MainWindow.AddTextEntry)
     // and gets replaced with a short, glanceable Ollama-generated title once
     // summarization finishes.

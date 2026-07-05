@@ -59,6 +59,10 @@ public partial class MainWindow : Window
 
     private readonly OllamaService _ollama = new();
 
+    // Persists entries to a local SQLite database (see Data/ClipboardDbContext)
+    // so clipboard history survives closing and reopening the app.
+    private readonly ClipboardStore _store = new();
+
     // Cycled through while at least one Ollama call is in flight, to animate
     // the "summarising" indicator in the toolbar.
     private static readonly string[] SpinnerFrames = { "◐", "◓", "◑", "◒" };
@@ -86,8 +90,41 @@ public partial class MainWindow : Window
 
         RebuildTagRibbon();
         _ = PopulateModelCombosAsync();
+        _ = LoadEntriesAsync();
 
         Closed += (_, _) => _notifyIcon.Dispose();
+    }
+
+    // Restores previously captured entries from SQLite on startup. Loaded
+    // entries already have a title/tag/summary from their original capture,
+    // so they're added straight in (unlike InsertEntry) without re-running
+    // Ollama summarization or popping the "new entry" balloon tip.
+    private async Task LoadEntriesAsync()
+    {
+        List<ClipEntry> loaded;
+        try
+        {
+            loaded = await _store.LoadAllAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Couldn't load saved clipboard history: {ex.Message}",
+                "ClipboardLM",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        // LoadAllAsync returns oldest-first; inserting each at index 0 puts
+        // the newest entry on top, matching InsertEntry's ordering.
+        foreach (ClipEntry entry in loaded)
+        {
+            entry.PropertyChanged += Entry_PropertyChanged;
+            _entries.Insert(0, entry);
+        }
+
+        RebuildTagRibbon();
     }
 
     // Populates both dropdowns from `ollama list` (GET /api/tags) instead of
@@ -284,7 +321,24 @@ public partial class MainWindow : Window
 
         _notifyIcon.ShowBalloonTip(3000, "New entry captured", entry.Title, ToolTipIcon.Info);
 
-        _ = SummarizeEntryAsync(entry);
+        _ = PersistAndSummarizeAsync(entry);
+    }
+
+    // Saves the new entry to SQLite first so entry.Id is populated before
+    // SummarizeEntryAsync starts mutating Title/Category/Summary -
+    // Entry_PropertyChanged's UpdateAsync calls are no-ops until Id is set.
+    private async Task PersistAndSummarizeAsync(ClipEntry entry)
+    {
+        try
+        {
+            await _store.AddAsync(entry);
+        }
+        catch (Exception ex)
+        {
+            entry.Summary = $"(couldn't save to local database: {ex.Message})";
+        }
+
+        await SummarizeEntryAsync(entry);
     }
 
     // A tag changing (Ollama assigning one, initial "Image" default) can
@@ -303,6 +357,13 @@ public partial class MainWindow : Window
             case nameof(ClipEntry.Summary):
                 _entriesView.Refresh();
                 break;
+            default:
+                return;
+        }
+
+        if (sender is ClipEntry entry)
+        {
+            _ = _store.UpdateAsync(entry);
         }
     }
 
@@ -328,6 +389,7 @@ public partial class MainWindow : Window
         entry.PropertyChanged -= Entry_PropertyChanged;
         _entries.Remove(entry);
         RebuildTagRibbon();
+        _ = _store.DeleteAsync(entry);
     }
 
     private void Card_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
