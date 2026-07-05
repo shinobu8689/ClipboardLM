@@ -1,0 +1,23 @@
+## Build outputs
+[Bb]in/
+[Oo]bj/
+.claude/
+
+## IDE and tool specific files
+.vs/
+.idea/
+
+## User-specific files for Visual Studio
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+## OS generated files
+.DS_Store
+Thumbs.db
+
+## Secrets / Local Configuration
+appsettings.Development.json
+*.pem
+*.pfx

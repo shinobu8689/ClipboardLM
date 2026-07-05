@@ -1,0 +1,13 @@
+<Application x:Class="ClipboardLM.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <SolidColorBrush x:Key="BgBrush" Color="#F5F3EE"/>
+        <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="InkBrush" Color="#1C1B19"/>
+        <SolidColorBrush x:Key="InkSoftBrush" Color="#6B6862"/>
+        <SolidColorBrush x:Key="LineBrush" Color="#DEDAD0"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#A13D2E"/>
+        <SolidColorBrush x:Key="SelectedBgBrush" Color="#FDF6F4"/>
+    </Application.Resources>
+</Application>

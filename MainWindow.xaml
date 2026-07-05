@@ -1,0 +1,348 @@
+<Window x:Class="ClipboardLM.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="clr-namespace:ClipboardLM.Models"
+        Title="ClipboardLM" Height="760" Width="1200"
+        Background="{StaticResource BgBrush}"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style x:Key="TabTextStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource InkSoftBrush}"/>
+        </Style>
+
+        <!-- A TextBlock can't be selected/copied by the user - a read-only,
+             chrome-less TextBox looks the same but supports click-and-drag
+             text selection and Ctrl+C. Used for all detail-pane text. -->
+        <Style x:Key="SelectableTextStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="IsReadOnlyCaretVisible" Value="False"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        </Style>
+
+        <!-- Restyle ListBoxItem completely so a selected card gets our accent
+             border/background instead of the default blue selection color. -->
+        <Style x:Key="CardItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="CardBorder"
+                                Background="{StaticResource PanelBrush}"
+                                BorderBrush="{StaticResource LineBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="10">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="CardBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="CardBorder" Property="Background" Value="{StaticResource SelectedBgBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Ribbon: leftmost icon opens a popup listing every tag (with
+             counts) in case the ribbon itself can't fit them all. "All" plus
+             the real per-tag tabs are built in code-behind (RebuildTagRibbon)
+             from the entries' actual Category values, and clicking one
+             filters the sidebar via _entriesView's Filter. -->
+        <Border Grid.Row="0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,10,16,0">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="AllTagsButton" Content="&#x1F3F7;" FontSize="13" Width="30" Height="30"
+                        Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="1" Padding="0" Margin="0,0,10,8"
+                        ToolTip="Show all tags"
+                        Click="AllTagsButton_Click"/>
+
+                <Popup x:Name="AllTagsPopup" PlacementTarget="{Binding ElementName=AllTagsButton}"
+                       Placement="Bottom" StaysOpen="False">
+                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="6" MinWidth="200">
+                        <ListBox x:Name="AllTagsList" BorderThickness="0" Background="Transparent" MaxHeight="320"
+                                 DisplayMemberPath="Display" SelectionChanged="AllTagsList_SelectionChanged"/>
+                    </Border>
+                </Popup>
+
+                <StackPanel x:Name="TagRibbon" Orientation="Horizontal"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Toolbar: search (placeholder, not wired up), rollup button
+             (placeholder), a "Summarising..." indicator (shown while an
+             Ollama call is in flight), and model dropdowns (hardcoded
+             options - not yet populated from `ollama list`, but the
+             selection is read when each entry is summarized). -->
+        <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                BorderThickness="0,0,0,1" Padding="16,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="280"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Grid Grid.Column="0">
+                    <TextBox x:Name="SearchBox" FontFamily="Consolas" FontSize="12" Padding="6"
+                             BorderBrush="{StaticResource LineBrush}" Background="{StaticResource BgBrush}"
+                             Foreground="{StaticResource InkBrush}"
+                             ToolTip="Search within the selected tab"
+                             TextChanged="SearchBox_TextChanged"/>
+                    <TextBlock Text="&#x1F50D; Search" FontFamily="Consolas" FontSize="12"
+                               Foreground="{StaticResource InkSoftBrush}" Opacity="0.6"
+                               VerticalAlignment="Center" Margin="8,0,0,0" IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+
+                <TextBlock x:Name="SummarizingIndicator" Grid.Column="2" FontFamily="Consolas" FontSize="11.5"
+                           Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"
+                           HorizontalAlignment="Right" Margin="0,0,14,0" Visibility="Collapsed"/>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="10,0" VerticalAlignment="Center">
+                    <TextBlock Text="Text" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource InkSoftBrush}"
+                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="TextModelCombo" FontFamily="Consolas" FontSize="11" Width="110"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Image" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource InkSoftBrush}"
+                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="ImageModelCombo" FontFamily="Consolas" FontSize="11" Width="130"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main split: card sidebar (real data) + detail pane -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="0,0,1,0">
+                <DockPanel Margin="10">
+                    <!-- Drag-and-drop target: dropping text or an image file
+                         here creates a new entry. IsHitTestVisible="False" on
+                         the inner StackPanel keeps this Border (not its
+                         children) as the single drag/drop target, so the
+                         DragEnter/Leave events don't fire erratically as the
+                         mouse crosses child element boundaries. -->
+                    <Border x:Name="DropZoneBorder" DockPanel.Dock="Top" BorderBrush="{StaticResource LineBrush}"
+                            BorderThickness="1.5" CornerRadius="8" Padding="14,10" Margin="0,0,0,8"
+                            AllowDrop="True"
+                            DragEnter="DropZone_DragOver"
+                            DragOver="DropZone_DragOver"
+                            DragLeave="DropZone_DragLeave"
+                            Drop="DropZone_Drop">
+                        <StackPanel IsHitTestVisible="False">
+                            <TextBlock Text="Drop image/text here" FontFamily="Consolas" FontSize="11"
+                                       Foreground="{StaticResource InkSoftBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Ctrl + Alt + C" FontFamily="Consolas"
+                                       FontSize="10" Foreground="{StaticResource InkSoftBrush}" Opacity="0.7"
+                                       HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Bound to _entries in code-behind; hotkey captures get
+                         inserted at the top of the list. -->
+                    <ListBox x:Name="EntryList" BorderThickness="0" Background="Transparent"
+                             ItemContainerStyle="{StaticResource CardItemStyle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="EntryList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type models:ClipEntry}">
+                                <!-- PreviewMouseLeftButtonDown/Move start a drag (see MainWindow.
+                                     Card_PreviewMouseMove) so the card can be dropped onto a tag
+                                     tab in the ribbon to retag the entry. -->
+                                <Grid PreviewMouseLeftButtonDown="Card_PreviewMouseLeftButtonDown"
+                                      PreviewMouseMove="Card_PreviewMouseMove">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0" Width="34" Height="34" CornerRadius="5"
+                                            Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
+                                            BorderThickness="1" VerticalAlignment="Top" Margin="0,0,10,0"
+                                            ClipToBounds="True">
+                                        <Grid>
+                                            <!-- Shown only when Image is null (text entries, or an
+                                                 image we couldn't load a preview for). -->
+                                            <TextBlock Text="{Binding Thumb}" FontSize="14" HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" Foreground="{StaticResource InkSoftBrush}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Image}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+
+                                            <!-- Shown only when Image is set. -->
+                                            <Image Source="{Binding Image}" Stretch="UniformToFill">
+                                                <Image.Style>
+                                                    <Style TargetType="Image">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Image}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Image.Style>
+                                            </Image>
+                                        </Grid>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" Foreground="{StaticResource InkBrush}"/>
+                                        <TextBlock Text="{Binding Snippet}" FontSize="11.5" Foreground="{StaticResource InkSoftBrush}"
+                                                   TextWrapping="Wrap" MaxHeight="32" TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
+                                                    BorderThickness="1" CornerRadius="3" Padding="6,2">
+                                                <TextBlock Text="{Binding Category}" FontFamily="Consolas" FontSize="9.5"
+                                                           Foreground="{StaticResource InkSoftBrush}"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding TimeLabel}" FontFamily="Consolas" FontSize="9.5"
+                                                       Foreground="{StaticResource InkSoftBrush}" Opacity="0.6"
+                                                       Margin="6,0,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <Button Grid.Column="2" Content="&#x2715;" FontSize="9" Width="18" Height="18"
+                                            Padding="0" VerticalAlignment="Top" HorizontalAlignment="Right"
+                                            Background="Transparent" BorderThickness="0"
+                                            Foreground="{StaticResource InkSoftBrush}"
+                                            ToolTip="Delete entry"
+                                            Click="DeleteEntry_Click"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Detail pane: filled in from code-behind whenever the selected
+                 card changes. Summary is a placeholder until the LLM call
+                 exists. -->
+            <ScrollViewer Grid.Column="1" Background="{StaticResource PanelBrush}">
+                <Grid>
+                <!-- Shown instead of DetailContent when a tag tab (not "All",
+                     not "Image") is clicked with no single entry selected -
+                     see MainWindow.SelectTag / ShowTagRollupAsync. The rollup
+                     text is cached per tag and only regenerated when that
+                     tag's entry count has changed since the cached run. -->
+                <StackPanel x:Name="TagRollupContent" Margin="40,28" Visibility="Collapsed">
+                    <TextBlock x:Name="TagRollupEyebrow" Text="TAG SUMMARY REPORT" FontFamily="Consolas" FontSize="11"
+                               Foreground="{StaticResource AccentBrush}" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TagRollupTitle" FontSize="22" FontWeight="SemiBold"
+                               Foreground="{StaticResource InkBrush}" Margin="0,0,0,4"/>
+                    <TextBlock x:Name="TagRollupCount" FontFamily="Consolas" FontSize="11.5"
+                               Foreground="{StaticResource InkSoftBrush}" Margin="0,0,0,20"/>
+
+                    <TextBlock Text="REPORT" FontFamily="Consolas" FontSize="10.5"
+                               Foreground="{StaticResource InkSoftBrush}" Margin="0,0,0,6"/>
+                    <TextBox x:Name="TagRollupSummary" Style="{StaticResource SelectableTextStyle}"
+                             FontSize="14" Foreground="{StaticResource InkBrush}" Margin="0,0,0,22"/>
+
+                    <TextBlock Text="ENTRIES COVERED" FontFamily="Consolas" FontSize="10.5"
+                               Foreground="{StaticResource InkSoftBrush}" Margin="0,0,0,6"/>
+                    <ItemsControl x:Name="TagRollupEntries">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type models:ClipEntry}">
+                                <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource InkBrush}"/>
+                                        <TextBlock Text="{Binding Summary}" FontSize="11.5"
+                                                   Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap"
+                                                   Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <StackPanel x:Name="DetailContent" Margin="40,28" Visibility="Collapsed">
+                    <TextBox x:Name="DetailEyebrow" Style="{StaticResource SelectableTextStyle}"
+                             FontFamily="Consolas" FontSize="11"
+                             Foreground="{StaticResource AccentBrush}" Margin="0,0,0,8"/>
+                    <TextBox x:Name="DetailTitle" Style="{StaticResource SelectableTextStyle}"
+                             FontSize="22" FontWeight="SemiBold"
+                             Foreground="{StaticResource InkBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="DetailSource" Style="{StaticResource SelectableTextStyle}"
+                             FontFamily="Consolas" FontSize="11.5"
+                             Foreground="{StaticResource InkSoftBrush}" Margin="0,0,0,20"/>
+
+                    <TextBlock Text="SUMMARY" FontFamily="Consolas" FontSize="10.5"
+                               Foreground="{StaticResource InkSoftBrush}" Margin="0,0,0,6"/>
+                    <TextBox x:Name="DetailSummary" Style="{StaticResource SelectableTextStyle}"
+                             FontSize="14"
+                             Foreground="{StaticResource InkBrush}" Margin="0,0,0,22"/>
+
+                    <TextBlock Text="CATEGORY" FontFamily="Consolas" FontSize="10.5"
+                               Foreground="{StaticResource InkSoftBrush}" Margin="0,0,0,6"/>
+                    <WrapPanel x:Name="DetailChips" Margin="0,0,0,22"/>
+
+                    <TextBlock Text="ORIGINAL CAPTURE" FontFamily="Consolas" FontSize="10.5"
+                               Foreground="{StaticResource InkSoftBrush}" Margin="0,0,0,6"/>
+                    <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="14,12">
+                        <Grid>
+                            <!-- Text entries: visibility toggled in code-behind
+                                 (EntryList_SelectionChanged), not via binding,
+                                 since this whole pane is filled imperatively. -->
+                            <TextBox x:Name="DetailRaw" Style="{StaticResource SelectableTextStyle}"
+                                     FontFamily="Consolas" FontSize="12"
+                                     Foreground="{StaticResource InkSoftBrush}"/>
+                            <Image x:Name="DetailRawImage" Stretch="Uniform" MaxHeight="420"
+                                   HorizontalAlignment="Left" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>
