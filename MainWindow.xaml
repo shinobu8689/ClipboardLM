@@ -66,24 +66,33 @@
              from the entries' actual Category values, and clicking one
              filters the sidebar via _entriesView's Filter. -->
         <Border Grid.Row="0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,10,16,0">
-            <StackPanel Orientation="Horizontal">
-                <Button x:Name="AllTagsButton" Content="&#x1F3F7;" FontSize="13" Width="30" Height="30"
-                        Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
-                        BorderThickness="1" Padding="0" Margin="0,0,10,8"
-                        ToolTip="Show all tags"
-                        Click="AllTagsButton_Click"/>
+            <DockPanel>
+                <Button x:Name="DeleteAllButton" DockPanel.Dock="Right" Content="Delete all" FontFamily="Consolas"
+                        FontSize="11" Height="30" Background="{StaticResource BgBrush}"
+                        BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="10,0"
+                        Foreground="{StaticResource AccentBrush}" Margin="10,0,0,8"
+                        ToolTip="Delete all entries"
+                        Click="DeleteAllButton_Click"/>
 
-                <Popup x:Name="AllTagsPopup" PlacementTarget="{Binding ElementName=AllTagsButton}"
-                       Placement="Bottom" StaysOpen="False">
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
-                            BorderThickness="1" CornerRadius="6" Padding="6" MinWidth="200">
-                        <ListBox x:Name="AllTagsList" BorderThickness="0" Background="Transparent" MaxHeight="320"
-                                 DisplayMemberPath="Display" SelectionChanged="AllTagsList_SelectionChanged"/>
-                    </Border>
-                </Popup>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="AllTagsButton" Content="&#x1F3F7;" FontSize="13" Width="30" Height="30"
+                            Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
+                            BorderThickness="1" Padding="0" Margin="0,0,10,8"
+                            ToolTip="Show all tags"
+                            Click="AllTagsButton_Click"/>
 
-                <StackPanel x:Name="TagRibbon" Orientation="Horizontal"/>
-            </StackPanel>
+                    <Popup x:Name="AllTagsPopup" PlacementTarget="{Binding ElementName=AllTagsButton}"
+                           Placement="Bottom" StaysOpen="False">
+                        <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="6" MinWidth="200">
+                            <ListBox x:Name="AllTagsList" BorderThickness="0" Background="Transparent" MaxHeight="320"
+                                     DisplayMemberPath="Display" SelectionChanged="AllTagsList_SelectionChanged"/>
+                        </Border>
+                    </Popup>
+
+                    <StackPanel x:Name="TagRibbon" Orientation="Horizontal"/>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <!-- Toolbar: search (placeholder, not wired up), rollup button

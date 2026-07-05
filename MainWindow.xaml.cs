@@ -612,6 +612,16 @@ public partial class MainWindow : Window
     {
         Brush normalBackground = isSelected ? (Brush)FindResource("PanelBrush") : Brushes.Transparent;
 
+        var content = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        content.Children.Add(new TextBlock
+        {
+            Text = option.Display,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = (Brush)FindResource(isSelected ? "InkBrush" : "InkSoftBrush"),
+        });
+
         var border = new Border
         {
             Background = normalBackground,
@@ -621,21 +631,34 @@ public partial class MainWindow : Window
             Padding = new Thickness(14, 7, 14, 7),
             Margin = new Thickness(0, 0, 2, 0),
             Cursor = System.Windows.Input.Cursors.Hand,
-            Child = new TextBlock
-            {
-                Text = option.Display,
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 12,
-                Foreground = (Brush)FindResource(isSelected ? "InkBrush" : "InkSoftBrush"),
-            },
+            Child = content,
         };
 
         border.MouseLeftButtonUp += (_, _) => SelectTag(option.Tag);
 
-        // "All" isn't a real tag, so a card can't be dropped onto it.
+        // "All" isn't a real tag, so it has no entries to bulk-close and no
+        // card can be dropped onto it.
         if (option.Tag != null)
         {
             string tag = option.Tag;
+
+            var closeButton = new System.Windows.Controls.Button
+            {
+                Content = "✕",
+                FontSize = 8,
+                Width = 14,
+                Height = 14,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = (Brush)FindResource("InkSoftBrush"),
+                ToolTip = $"Close all \"{tag}\" entries",
+            };
+            closeButton.Click += (_, e) => CloseTag_Click(tag, e);
+            content.Children.Add(closeButton);
+
             border.AllowDrop = true;
             border.DragEnter += (_, e) =>
             {
@@ -735,6 +758,83 @@ public partial class MainWindow : Window
         {
             EndOllamaCall();
         }
+    }
+
+    // Deletes every entry under `tag` in one shot (the tab's "✕" button).
+    // Distinct from DeleteEntry_Click, which removes a single card.
+    private void CloseTag_Click(string tag, RoutedEventArgs e)
+    {
+        e.Handled = true;
+
+        List<ClipEntry> members = _entries.Where(entry => entry.Category == tag).ToList();
+        if (members.Count == 0)
+        {
+            return;
+        }
+
+        MessageBoxResult result = MessageBox.Show(
+            members.Count == 1
+                ? $"Delete 1 entry tagged \"{tag}\"? This can't be undone."
+                : $"Delete all {members.Count} entries tagged \"{tag}\"? This can't be undone.",
+            "Close tag",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+
+        if (result != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        foreach (ClipEntry entry in members)
+        {
+            entry.PropertyChanged -= Entry_PropertyChanged;
+            _entries.Remove(entry);
+            _ = _store.DeleteAsync(entry);
+        }
+
+        _tagRollupCache.Remove(tag);
+
+        if (_selectedTag == tag)
+        {
+            SelectTag(null);
+        }
+        else
+        {
+            RebuildTagRibbon();
+        }
+    }
+
+    // Far-right "Delete all" button on the ribbon (row 0) - wipes every
+    // entry regardless of tag, unlike CloseTag_Click which is scoped to one.
+    private void DeleteAllButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entries.Count == 0)
+        {
+            return;
+        }
+
+        MessageBoxResult result = MessageBox.Show(
+            $"Delete all {_entries.Count} entries? This can't be undone.",
+            "Delete all",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+
+        if (result != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        foreach (ClipEntry entry in _entries.ToList())
+        {
+            entry.PropertyChanged -= Entry_PropertyChanged;
+            _entries.Remove(entry);
+            _ = _store.DeleteAsync(entry);
+        }
+
+        _tagRollupCache.Clear();
+        SelectTag(null);
     }
 
     private void AllTagsButton_Click(object sender, RoutedEventArgs e)
