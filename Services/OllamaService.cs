@@ -53,11 +53,23 @@ public class OllamaService
               "(same spelling and case); only propose a new tag if none of them fit"
             : "a short 1-3 word category label for this content";
 
+        string summaryInstruction =
+            "a summary of it, written as plain text using \\n to separate lines, in exactly this shape: " +
+            "a first line with one short phrase naming what the content actually is (not a restatement " +
+            "of the title, and with no label or prefix in front of it - just the phrase itself); then " +
+            "2-5 bullet lines (each its own \"- \" line, no heading in front of them) pulling out " +
+            "concrete specifics - names, numbers, dates, decisions, blockers, whatever is actually in " +
+            "the text; then, only if the text implies follow-up work, a line reading \"ACTION ITEMS:\" " +
+            "followed by bullet lines for each one (omit this whole section, and that heading, if there " +
+            "are none). Do not label or prefix the first line or the bullet list - \"ACTION ITEMS:\" is " +
+            "the only heading allowed to appear. Every bullet must reference an actual detail from the " +
+            "text - never generic filler like 'discusses a topic'";
+
         string prompt =
             "Read the following captured text and reply with strictly one JSON object with three " +
             "fields: \"title\" (a short, glanceable title of at most 6 words that captures the gist " +
-            $"at a glance), \"tag\" ({tagInstruction}), and \"summary\" (a concise one-sentence summary " +
-            "of it). Do not include any text outside the JSON object.\n\n" +
+            $"at a glance), \"tag\" ({tagInstruction}), and \"summary\" ({summaryInstruction}). Do not " +
+            "include any text outside the JSON object.\n\n" +
             $"Text:\n{text}";
 
         string raw = await RunRawAsync(model, prompt, imageBase64: null);
@@ -88,12 +100,17 @@ public class OllamaService
         string bullets = string.Join("\n", summaries.Select(s => $"- {s}"));
         string prompt =
             $"Here are short summaries of every captured note tagged \"{tag}\":\n\n{bullets}\n\n" +
-            "Write a full summary report covering this whole group of notes. Structure it as plain " +
-            "text with a few short paragraphs: start with an overview of what this group is about as " +
-            "a whole, then cover the common themes or patterns across the notes, then call out " +
-            "anything that stands out as notable or unusual. Be specific and reference details from " +
-            "the notes rather than staying generic. Reply with only the report text, no headings, no " +
-            "preamble, no bullet points.";
+            "Write a report covering this whole group of notes, structured as plain text with exactly " +
+            "these three labeled sections, each label in capital letters on its own line followed by " +
+            "2-5 bullet lines (each its own \"- \" line):\n\n" +
+            "OVERVIEW: how many entries this covers and what the group is about as a whole.\n" +
+            "COMMON THEMES: patterns or topics shared across multiple entries - name specific entries " +
+            "where it helps.\n" +
+            "NOTABLE: anything that stands out as unusual, urgent, or an outlier compared to the rest " +
+            "of the group.\n\n" +
+            "Every bullet must be concrete and reference actual names, numbers, dates, or details from " +
+            "the notes - never generic filler. Reply with only the three sections and their bullets, no " +
+            "preamble, no closing remarks.";
 
         string raw = await RunRawAsync(model, prompt, imageBase64: null);
         return raw.Trim();

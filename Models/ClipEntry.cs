@@ -27,7 +27,14 @@ public class ClipEntry : INotifyPropertyChanged
 
     public required string Snippet { get; init; }
     public required string Source { get; init; }
-    public required string RawText { get; init; }
+    // Mutable (not init-only) since the "original capture" box is now
+    // editable - see MainWindow.SaveRawButton_Click / CommitRawTextEdit.
+    private string _rawText = "";
+    public required string RawText
+    {
+        get => _rawText;
+        set => SetField(ref _rawText, value);
+    }
     public DateTime Timestamp { get; init; } = DateTime.Now;
     public bool IsImage { get; init; }
 

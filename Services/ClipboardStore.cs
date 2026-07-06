@@ -57,6 +57,7 @@ public class ClipboardStore
         record.Title = entry.Title;
         record.Category = entry.Category;
         record.Summary = entry.Summary;
+        record.RawText = entry.RawText;
         await db.SaveChangesAsync();
     }
 

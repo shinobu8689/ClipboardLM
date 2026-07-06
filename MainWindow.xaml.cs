@@ -511,6 +511,13 @@ public partial class MainWindow : Window
 
     private void EntryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Commit any unsaved edit on the entry we're navigating away from
+        // before its text is replaced on screen by the new selection.
+        if (e.RemovedItems.Count > 0 && e.RemovedItems[0] is ClipEntry previous && !previous.IsImage)
+        {
+            CommitRawTextEdit(previous);
+        }
+
         if (EntryList.SelectedItem is ClipEntry entry)
         {
             TagRollupContent.Visibility = Visibility.Collapsed;
@@ -522,6 +529,30 @@ public partial class MainWindow : Window
             // showing (or about to show) its rollup - leave it alone.
             ClearDetailPane();
         }
+    }
+
+    private void SaveRawButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (EntryList.SelectedItem is ClipEntry entry)
+        {
+            CommitRawTextEdit(entry);
+        }
+    }
+
+    // Persists an edited "original capture" and re-runs the LLM against the
+    // new text - a no-op if the box wasn't actually changed, so switching
+    // between entries doesn't spam Ollama.
+    private void CommitRawTextEdit(ClipEntry entry)
+    {
+        string edited = DetailRaw.Text;
+        if (edited == entry.RawText)
+        {
+            return;
+        }
+
+        entry.RawText = edited;
+        _ = _store.UpdateAsync(entry);
+        _ = SummarizeEntryAsync(entry);
     }
 
     private void RefreshDetailPane(ClipEntry entry)
@@ -538,12 +569,14 @@ public partial class MainWindow : Window
             DetailRawImage.Source = entry.Image;
             DetailRawImage.Visibility = Visibility.Visible;
             DetailRaw.Visibility = Visibility.Collapsed;
+            SaveRawButton.Visibility = Visibility.Collapsed;
         }
         else
         {
             DetailRaw.Text = entry.RawText;
             DetailRaw.Visibility = Visibility.Visible;
             DetailRawImage.Visibility = Visibility.Collapsed;
+            SaveRawButton.Visibility = Visibility.Visible;
         }
 
         DetailChips.Children.Clear();
@@ -562,6 +595,7 @@ public partial class MainWindow : Window
         DetailRaw.Visibility = Visibility.Visible;
         DetailRawImage.Source = null;
         DetailRawImage.Visibility = Visibility.Collapsed;
+        SaveRawButton.Visibility = Visibility.Collapsed;
         DetailChips.Children.Clear();
     }
 

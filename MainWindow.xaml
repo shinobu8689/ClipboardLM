@@ -305,6 +305,7 @@
                                                    Foreground="{StaticResource InkBrush}"/>
                                         <TextBlock Text="{Binding Summary}" FontSize="11.5"
                                                    Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap"
+                                                   MaxHeight="54" TextTrimming="CharacterEllipsis"
                                                    Margin="0,3,0,0"/>
                                     </StackPanel>
                                 </Border>
@@ -338,16 +339,30 @@
                                Foreground="{StaticResource InkSoftBrush}" Margin="0,0,0,6"/>
                     <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LineBrush}"
                             BorderThickness="1" CornerRadius="6" Padding="14,12">
-                        <Grid>
-                            <!-- Text entries: visibility toggled in code-behind
-                                 (EntryList_SelectionChanged), not via binding,
-                                 since this whole pane is filled imperatively. -->
-                            <TextBox x:Name="DetailRaw" Style="{StaticResource SelectableTextStyle}"
-                                     FontFamily="Consolas" FontSize="12"
-                                     Foreground="{StaticResource InkSoftBrush}"/>
-                            <Image x:Name="DetailRawImage" Stretch="Uniform" MaxHeight="420"
-                                   HorizontalAlignment="Left" Visibility="Collapsed"/>
-                        </Grid>
+                        <DockPanel>
+                            <!-- Only shown for text entries (toggled alongside
+                                 DetailRaw in code-behind); saves the edit and
+                                 re-runs the LLM - see MainWindow.SaveRawButton_Click. -->
+                            <Button x:Name="SaveRawButton" DockPanel.Dock="Bottom" Content="Save"
+                                    FontFamily="Consolas" FontSize="11" Padding="12,4"
+                                    HorizontalAlignment="Right" Margin="0,10,0,0"
+                                    Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                                    BorderThickness="1" Foreground="{StaticResource InkBrush}"
+                                    ToolTip="Save edit and re-summarize"
+                                    Click="SaveRawButton_Click"/>
+
+                            <Grid>
+                                <!-- Text entries: visibility toggled in code-behind
+                                     (EntryList_SelectionChanged), not via binding,
+                                     since this whole pane is filled imperatively. -->
+                                <TextBox x:Name="DetailRaw" Style="{StaticResource SelectableTextStyle}"
+                                         FontFamily="Consolas" FontSize="12" IsReadOnly="False"
+                                         AcceptsReturn="True" AcceptsTab="True"
+                                         Foreground="{StaticResource InkSoftBrush}"/>
+                                <Image x:Name="DetailRawImage" Stretch="Uniform" MaxHeight="420"
+                                       HorizontalAlignment="Left" Visibility="Collapsed"/>
+                            </Grid>
+                        </DockPanel>
                     </Border>
                 </StackPanel>
                 </Grid>
