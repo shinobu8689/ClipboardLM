@@ -44,6 +44,11 @@ public partial class MainWindow : Window
     // Which tag tab is active; null means "All".
     private string? _selectedTag;
 
+    // Tags created via the ribbon's "+" button that don't have any entries
+    // yet - BuildTagOptions merges these in alongside tags derived from
+    // _entries so an empty tag still gets a tab to drag cards onto.
+    private readonly HashSet<string> _extraTags = new(StringComparer.OrdinalIgnoreCase);
+
     // Current search box text, applied on top of the tag filter below.
     private string _searchText = "";
 
@@ -624,12 +629,20 @@ public partial class MainWindow : Window
     {
         var options = new List<TagOption> { new("All", _entries.Count, Tag: null) };
 
-        var groups = _entries
+        Dictionary<string, int> counts = _entries
             .GroupBy(e => e.Category)
-            .OrderByDescending(g => g.Count())
-            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(g => g.Key, g => g.Count());
 
-        options.AddRange(groups.Select(g => new TagOption(g.Key, g.Count(), g.Key)));
+        foreach (string tag in _extraTags)
+        {
+            counts.TryAdd(tag, 0);
+        }
+
+        var ordered = counts
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase);
+
+        options.AddRange(ordered.Select(kv => new TagOption(kv.Key, kv.Value, kv.Key)));
         return options;
     }
 
@@ -639,6 +652,48 @@ public partial class MainWindow : Window
         foreach (TagOption option in BuildTagOptions())
         {
             TagRibbon.Children.Add(MakeTabButton(option, isSelected: option.Tag == _selectedTag));
+        }
+
+        TagRibbon.Children.Add(MakeAddTagButton());
+    }
+
+    // "+" tab at the end of the ribbon - prompts for a new tag name via
+    // TagInputDialog and adds it to _extraTags so it shows up as an empty tab
+    // even before any entry is dragged onto it.
+    private Border MakeAddTagButton()
+    {
+        var border = new Border
+        {
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(10, 7, 10, 7),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = "New tag",
+            Child = new TextBlock
+            {
+                Text = "+",
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 14,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Brush)FindResource("InkSoftBrush"),
+            },
+        };
+
+        border.MouseLeftButtonUp += (_, _) => AddTag_Click();
+        return border;
+    }
+
+    private void AddTag_Click()
+    {
+        IEnumerable<string> existingTags = BuildTagOptions()
+            .Where(o => o.Tag != null)
+            .Select(o => o.Tag!);
+
+        var dialog = new Dialogs.TagInputDialog(existingTags) { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            _extraTags.Add(dialog.TagName);
+            SelectTag(dialog.TagName);
         }
     }
 
@@ -756,12 +811,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        TagRollupSummary.Text = "(generating report…)";
-
         if (members.Count == 0)
         {
+            TagRollupSummary.Text = "(no entries yet — drag a card onto this tag)";
             return;
         }
+
+        TagRollupSummary.Text = "(generating report…)";
 
         string model = GetSelectedModel(TextModelCombo, "gemma4:e4b");
         List<string> summaries = members
@@ -803,6 +859,19 @@ public partial class MainWindow : Window
         List<ClipEntry> members = _entries.Where(entry => entry.Category == tag).ToList();
         if (members.Count == 0)
         {
+            // Nothing to confirm-delete - just drop the empty tag itself.
+            if (_extraTags.Remove(tag))
+            {
+                if (_selectedTag == tag)
+                {
+                    SelectTag(null);
+                }
+                else
+                {
+                    RebuildTagRibbon();
+                }
+            }
+
             return;
         }
 
